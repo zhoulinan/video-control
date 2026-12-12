@@ -1,0 +1,11 @@
+worktree:
+  sharedDirectories:
+    - .shared/cache
+    - .shared/knowledge
+
+setupAgentStartupPolicy: wait-for-setup
+
+defaultTabs:
+  - title: Agent
+  - title: Git status
+    command: git status --short
