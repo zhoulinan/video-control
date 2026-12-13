@@ -44,3 +44,19 @@ export interface Contents {
   sort: string
   items: ContentItem[]
 }
+
+// V-003 内容工作台
+export interface Brief {
+  id: number
+  topic: string
+  platform: PlatformId
+  style: string
+  engine: string
+  content: string
+  created_at: string
+}
+
+export interface BriefsResponse {
+  items: Brief[]
+  total: number
+}

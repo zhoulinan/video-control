@@ -1,0 +1,305 @@
+"""V-003 生成层：文案生成引擎（可换结构）与质量验收口径。
+
+结构约定：
+- BriefEngine 协议 + 注册表：换引擎（如 Ollama/模板）只需按协议注册，不动 UI 与路由。
+- 当前仅接入路径 A（外部模型 API，claude 通道）；其余路径不在本切片范围。
+- 密钥：只从环境变量读取（MAAS_API_KEY 等），代码与仓库零密钥、零硬编码。
+- 引用数据：生成上下文来自 V-001 实时接口（db.fetch_overview / fetch_contents），
+  验收函数对稿面中的大数字做来源校验，杜绝数据虚构。
+
+异常映射（src/api/briefs.py 消费）：
+- EngineUnavailableError → 503（引擎不可用/缺密钥：前端明确文案，不白屏）
+- EngineFailureError    → 502（调用失败）
+- QualityError          → 502（生成结果未达验收口径）
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Protocol
+
+import httpx
+
+from src.api import db
+
+# 引擎配置（部署时在 .env 注入；.env 已 gitignore，绝不入库）
+ENV_API_KEY = "MAAS_API_KEY"
+ENV_API_BASE = "MAAS_API_BASE"
+ENV_MODEL = "MAAS_MODEL"
+
+ENGINE_CLAUDE = "claude-api"
+
+# 质量验收口径（docs/specs/V-003-content-workshop.md 定死）
+HOOK_MAX_CHARS = 15
+BODY_MAX_SENTENCES_PER_PARAGRAPH = 3
+SPOKEN_MIN_CHARS = 60
+SPOKEN_MAX_CHARS = 120
+CTA_KEYWORDS = ("关注", "点赞", "评论", "收藏", "转发", "下单", "来评论区", "记得关注")
+# 小于该值的数字视为计数/序号（步数、段数等），不做来源校验
+SMALL_NUMBER_THRESHOLD = 100
+
+_SENTENCE_SPLIT_RE = re.compile(r"[。！？；!?;]+")
+# 字数统计口径：去除空白与标点后计数（汉字/字母/数字）
+_COUNT_STRIP_RE = re.compile(r"[\s，。！？；、,.!?;:\"“”‘’…·]+")
+_STAT_RE = re.compile(r"\d+(?:\.\d+)?万?")
+_WAN_RE = re.compile(r"万$")
+
+
+class EngineError(Exception):
+    """生成层统一异常基类。"""
+
+
+class EngineUnavailableError(EngineError):
+    """引擎不可用（缺密钥/未配置/网络不可达）：前端显示明确文案而非白屏。"""
+
+
+class EngineFailureError(EngineError):
+    """引擎调用失败（HTTP 错误、响应异常）。"""
+
+
+class QualityError(EngineError):
+    """生成结果未达质量验收口径。"""
+
+
+class BriefEngine(Protocol):
+    """生成引擎协议：换引擎按此实现并注册，路由层零改动。"""
+
+    name: str
+
+    def generate(
+        self,
+        topic: str,
+        platform: str,
+        style: str,
+        context: dict[str, Any],
+    ) -> str:
+        """按选题/平台/风格与看板上下文生成口播稿，返回纯文本。"""
+
+
+# ---------------------------------------------------------------- 文本口径工具
+
+def split_paragraphs(content: str) -> list[str]:
+    """按空行/换行分段，去掉首尾空白段。"""
+    return [p.strip() for p in (content or "").split("\n") if p.strip()]
+
+
+def split_sentences(paragraph: str) -> list[str]:
+    """段内按句末标点切句。"""
+    parts = _SENTENCE_SPLIT_RE.split(paragraph)
+    return [p for p in (s.strip() for s in parts) if p]
+
+
+def count_chars(content: str) -> int:
+    """字数：去除空白与标点后的字符数（口播稿 60–120 字口径）。"""
+    return len(_COUNT_STRIP_RE.sub("", content or ""))
+
+
+def extract_stat_numbers(text: str) -> list[str]:
+    """提取稿面中的数字 token（含「万」量级，如 32万）。"""
+    return [m for m in _STAT_RE.findall(text or "")]
+
+
+def _stat_value(token: str) -> float:
+    """数字 token 转数值：32万 → 320000。"""
+    if _WAN_RE.search(token):
+        return float(token[:-1]) * 10_000
+    return float(token)
+
+
+def validate_brief_quality(
+    content: str,
+    *,
+    hook_max: int = HOOK_MAX_CHARS,
+    body_max_sentences: int = BODY_MAX_SENTENCES_PER_PARAGRAPH,
+    spoken_min: int = SPOKEN_MIN_CHARS,
+    spoken_max: int = SPOKEN_MAX_CHARS,
+) -> list[str]:
+    """质量验收口径校验：钩子（首句≤hook_max 字）+ 正文（段≤body_max_sentences 句）
+    + 结尾 CTA + 口播稿字数区间。返回问题列表（空列表 = 通过）。"""
+    problems: list[str] = []
+    paragraphs = split_paragraphs(content)
+    if not paragraphs:
+        return ["稿面为空"]
+
+    hook = split_sentences(paragraphs[0])[0] if split_sentences(paragraphs[0]) else paragraphs[0]
+    hook_len = count_chars(hook)
+    if hook_len > hook_max:
+        problems.append(f"钩子超长：首句 {hook_len} 字（上限 {hook_max} 字）")
+
+    for i, para in enumerate(paragraphs, start=1):
+        sentences = split_sentences(para)
+        if len(sentences) > body_max_sentences:
+            problems.append(f"第 {i} 段 {len(sentences)} 句（上限 {body_max_sentences} 句/段）")
+
+    last = paragraphs[-1]
+    if not any(kw in last for kw in CTA_KEYWORDS):
+        problems.append("结尾缺少 CTA（关注/点赞/评论/收藏/转发/下单等）")
+
+    total = count_chars(content)
+    if not spoken_min <= total <= spoken_max:
+        problems.append(f"口播稿 {total} 字（要求 {spoken_min}–{spoken_max} 字）")
+    return problems
+
+
+def validate_no_fabricated_stats(content: str, allowed_numbers: set[float]) -> list[str]:
+    """数据来源校验：稿面中的大数字必须来自看板实时值或选题/风格文本，
+    防止生成层编造数据。小数字（计数/序号）放行。"""
+    problems: list[str] = []
+    for token in extract_stat_numbers(content):
+        value = _stat_value(token)
+        if value >= SMALL_NUMBER_THRESHOLD and value not in allowed_numbers:
+            problems.append(f"数字「{token}」不在看板实时数据中（疑似虚构）")
+    return problems
+
+
+# ---------------------------------------------------------------- 看板上下文（V-001 实时值）
+
+def dashboard_context(platform: str) -> dict[str, Any]:
+    """生成上下文：平台概览 + 近 90 天头部内容，全部来自 V-001 实时接口。"""
+    overview = db.fetch_overview(platform, 7)
+    contents = db.fetch_contents(platform, 90, "plays")["items"][:3]
+    return {
+        "platform": platform,
+        "label": overview["label"],
+        "plays": overview["plays"],
+        "likes": overview["likes"],
+        "comments": overview["comments"],
+        "followers": overview["followers"],
+        "top_titles": [c["title"] for c in contents],
+        "top_plays": [c["plays"] for c in contents],
+    }
+
+
+def reference_numbers(platform: str, topic: str = "", style: str = "") -> set[float]:
+    """允许出现在稿面中的数字集合：看板实时值 + 选题/风格文本自带数字。"""
+    context = dashboard_context(platform)
+    allowed: set[float] = {
+        context["plays"],
+        context["likes"],
+        context["comments"],
+        context["followers"],
+        *context["top_plays"],
+    }
+    for text in (topic, style):
+        allowed.update(_stat_value(t) for t in extract_stat_numbers(text))
+    return allowed
+
+
+# ---------------------------------------------------------------- 引擎实现与注册
+
+def build_system_prompt(platform_label: str) -> str:
+    return (
+        "你是短视频口播稿撰写专家。只输出口播稿正文，不要解释、不要标题。\n"
+        "格式要求（硬约束）：\n"
+        f"- 首句为钩子，不超过 {HOOK_MAX_CHARS} 字；\n"
+        f"- 正文分段，每段不超过 {BODY_MAX_SENTENCES_PER_PARAGRAPH} 句；\n"
+        "- 最后一段必须包含结尾 CTA（关注/点赞/评论/收藏/转发/下单等）；\n"
+        f"- 总字数 {SPOKEN_MIN_CHARS}–{SPOKEN_MAX_CHARS} 字（≈30–60 秒口播）；\n"
+        "- 引用数据只能使用用户消息中给出的看板实时数据，禁止编造任何数字。\n"
+        f"- 平台：{platform_label}。"
+    )
+
+
+def build_user_prompt(topic: str, platform_label: str, style: str, context: dict[str, Any]) -> str:
+    stats = (
+        f"近 7 天播放 {context['plays']}、点赞 {context['likes']}、"
+        f"评论 {context['comments']}、粉丝 {context['followers']}"
+    )
+    tops = "；".join(f"《{t}》播放 {p}" for t, p in zip(context["top_titles"], context["top_plays"])) or "无"
+    return (
+        f"选题：{topic}\n"
+        f"平台：{platform_label}\n"
+        f"风格：{style or '未指定，按平台调性自定'}\n"
+        f"看板实时数据（{context['label']}）：{stats}；近 90 天头部内容：{tops}\n"
+        "请基于以上真实数据撰写口播稿。"
+    )
+
+
+class ClaudeApiEngine:
+    """路径 A：外部模型 API（claude 通道）。密钥与端点全部走环境变量。"""
+
+    name = ENGINE_CLAUDE
+
+    def generate(self, topic: str, platform: str, style: str, context: dict[str, Any]) -> str:
+        key = os.getenv(ENV_API_KEY, "").strip()
+        base = os.getenv(ENV_API_BASE, "").strip().rstrip("/")
+        if not key or not base:
+            raise EngineUnavailableError(
+                "生成引擎未配置：请在 .env 设置 MAAS_API_KEY 与 MAAS_API_BASE（密钥勿入库）"
+            )
+        model = os.getenv(ENV_MODEL, "").strip() or "claude-sonnet-4"
+        system = build_system_prompt(context["label"])
+        user = build_user_prompt(topic, context["label"], style, context)
+        payload = {
+            "model": model,
+            "max_tokens": 500,
+            "temperature": 0.8,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        try:
+            resp = httpx.post(
+                f"{base}/chat/completions",
+                json=payload,
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                timeout=30.0,
+            )
+        except (httpx.HTTPError, OSError) as exc:
+            raise EngineUnavailableError(f"生成服务暂不可用：引擎网络不可达（{exc}）") from exc
+        if resp.status_code in (502, 503, 504):
+            # 上游不可用（含代理拦截）：按「引擎不可用」降级，不当作调用失败
+            raise EngineUnavailableError(f"生成服务暂不可用：引擎返回 HTTP {resp.status_code}")
+        if resp.status_code >= 400:
+            raise EngineFailureError(f"引擎返回 HTTP {resp.status_code}")
+        try:
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError) as exc:
+            raise EngineFailureError("引擎响应结构异常") from exc
+        if not isinstance(content, str) or not content.strip():
+            raise EngineFailureError("引擎返回空稿")
+        return content.strip()
+
+
+_ENGINES: dict[str, BriefEngine] = {}
+
+
+def register_engine(engine: BriefEngine) -> None:
+    """注册引擎（测试可注入假引擎；换实现按同一协议注册即可）。"""
+    _ENGINES[engine.name] = engine
+
+
+def get_engine(name: str = ENGINE_CLAUDE) -> BriefEngine:
+    engine = _ENGINES.get(name)
+    if engine is None:
+        raise EngineUnavailableError(f"引擎不可用：未注册引擎 {name}")
+    return engine
+
+
+def available_engines() -> list[str]:
+    return sorted(_ENGINES)
+
+
+register_engine(ClaudeApiEngine())
+
+
+# ---------------------------------------------------------------- 生成入口
+
+def generate_brief(
+    topic: str,
+    platform: str,
+    style: str = "",
+    engine: BriefEngine | None = None,
+) -> dict[str, Any]:
+    """生成口播稿：先取 V-001 实时上下文 → 引擎出稿 → 验收口径校验。"""
+    engine = engine or get_engine()
+    context = dashboard_context(platform)
+    content = engine.generate(topic, platform, style, context)
+    problems = validate_brief_quality(content)
+    problems += validate_no_fabricated_stats(content, reference_numbers(platform, topic, style))
+    if problems:
+        raise QualityError("；".join(problems))
+    return {"content": content, "engine": engine.name, "platform": platform}

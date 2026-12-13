@@ -432,3 +432,219 @@ body {
     max-width: 200px;
   }
 }
+
+/* ---------- V-003 内容工作台 ---------- */
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.nav__link {
+  border: none;
+  background: transparent;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.nav__link:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.nav__link--active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #1b3670;
+  color: #fff;
+}
+
+.btn--sm {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.workshop__hint {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.briefform {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.briefform__row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.2fr;
+  gap: 14px;
+}
+
+.briefform__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.briefform__label {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.briefform__input,
+.briefform__select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.briefform__input:focus,
+.briefform__select:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.briefeditor__area {
+  width: 100%;
+  min-height: 180px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.8;
+  font-family: inherit;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.briefeditor__area:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.briefeditor__meta {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.briefeditor__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.brieflist__count {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.brieflist__empty {
+  padding: 24px 0;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.brieflist__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.brieflist__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.briefrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.briefrow--skeleton {
+  height: 46px;
+  background: linear-gradient(90deg, var(--accent-soft) 25%, #f3f6fb 50%, var(--accent-soft) 75%);
+  background-size: 200% 100%;
+  animation: briefskeleton 1.2s infinite;
+}
+
+@keyframes briefskeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.briefrow__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.briefrow__topic {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.briefrow__meta {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.briefrow__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .briefform__row {
+    grid-template-columns: 1fr;
+  }
+}

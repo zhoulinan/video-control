@@ -12,7 +12,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import zlib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +87,16 @@ CREATE TABLE IF NOT EXISTS contents (
 );
 CREATE INDEX IF NOT EXISTS idx_contents_platform ON contents(platform);
 CREATE INDEX IF NOT EXISTS idx_contents_published ON contents(published_at);
+CREATE TABLE IF NOT EXISTS briefs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic       TEXT NOT NULL,
+    platform    TEXT NOT NULL,
+    style       TEXT NOT NULL DEFAULT '',
+    engine      TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_briefs_created ON briefs(created_at);
 """
 
 
@@ -280,3 +290,64 @@ def fetch_contents(platform: str, rng: int, sort: str = "plays") -> dict[str, An
         "sort": sort,
         "items": items,
     }
+
+
+# ---------------------------------------------------------------- briefs（V-003 内容工作台）
+
+def _now() -> str:
+    return datetime.now().isoformat(sep=" ", timespec="seconds")
+
+
+def _row_to_brief(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": int(row["id"]),
+        "topic": row["topic"],
+        "platform": row["platform"],
+        "style": row["style"],
+        "engine": row["engine"],
+        "content": row["content"],
+        "created_at": row["created_at"],
+    }
+
+
+def insert_brief(topic: str, platform: str, style: str, engine: str, content: str) -> dict[str, Any]:
+    """生成留痕：选题/平台/风格/引擎/内容/时间入库。"""
+    conn = get_conn()
+    cur = conn.execute(
+        "INSERT INTO briefs (topic, platform, style, engine, content, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (topic, platform, style, engine, content, _now()),
+    )
+    conn.commit()
+    brief = get_brief(cur.lastrowid)
+    assert brief is not None  # 刚插入，必存在
+    return brief
+
+
+def get_brief(brief_id: int) -> dict[str, Any] | None:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM briefs WHERE id = ?", (brief_id,)).fetchone()
+    return _row_to_brief(row) if row is not None else None
+
+
+def list_briefs() -> list[dict[str, Any]]:
+    """存量稿列表：时间倒序（created_at 降序，同秒按 id 降序）。"""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT * FROM briefs ORDER BY created_at DESC, id DESC"
+    ).fetchall()
+    return [_row_to_brief(r) for r in rows]
+
+
+def update_brief_content(brief_id: int, content: str) -> dict[str, Any] | None:
+    """稿面编辑：仅更新 content，其余留痕字段不动。"""
+    conn = get_conn()
+    cur = conn.execute(
+        "UPDATE briefs SET content = ? WHERE id = ?", (content, brief_id)
+    )
+    conn.commit()
+    if cur.rowcount == 0:
+        return None
+    brief = get_brief(brief_id)
+    assert brief is not None
+    return brief

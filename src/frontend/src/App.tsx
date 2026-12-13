@@ -5,7 +5,9 @@ import { EmptyState, ErrorBar } from './components/States'
 import { OverviewCards } from './components/OverviewCards'
 import { PlatformTabs } from './components/PlatformTabs'
 import { TrendChart } from './components/TrendChart'
+import { getPathname, navigate } from './router'
 import type { Contents, Overview, PlatformInfo, Range, SortDir, Trend } from './types'
+import { Workshop } from './workshop/Workshop'
 
 type LoadState = 'loading' | 'ready' | 'error'
 
@@ -43,6 +45,7 @@ export function App() {
   const [state, setState] = useState<LoadState>('loading')
   const [error, setError] = useState('')
   const [retryKey, setRetryKey] = useState(0)
+  const [route, setRoute] = useState(getPathname())
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -92,9 +95,9 @@ export function App() {
     return () => ctrl.abort()
   }, [url.platform, url.range, url.sortDir, retryKey])
 
-  // 浏览器前进/后退同步
+  // 浏览器前进/后退同步（含 / 与 /workshop 切换）
   useEffect(() => {
-    const onPop = () => setUrl(readUrl())
+    const onPop = () => setRoute(getPathname())
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -116,7 +119,23 @@ export function App() {
           <span className="topbar__logo">VC</span>
           <span className="topbar__name">短视频运营中控台</span>
         </div>
-        {platforms.length > 0 && (
+        <nav className="nav" aria-label="主导航">
+          <button
+            type="button"
+            className={route === '/' ? 'nav__link nav__link--active' : 'nav__link'}
+            onClick={() => navigate('/')}
+          >
+            数据看板
+          </button>
+          <button
+            type="button"
+            className={route === '/workshop' ? 'nav__link nav__link--active' : 'nav__link'}
+            onClick={() => navigate('/workshop')}
+          >
+            内容工作台
+          </button>
+        </nav>
+        {route === '/' && platforms.length > 0 && (
           <PlatformTabs
             platforms={platforms}
             active={url.platform}
@@ -131,7 +150,9 @@ export function App() {
       </header>
 
       <main className="main">
-        {state === 'error' ? (
+        {route === '/workshop' ? (
+          <Workshop platforms={platforms} />
+        ) : state === 'error' ? (
           <ErrorBar message={error} onRetry={() => setRetryKey((k) => k + 1)} />
         ) : (
           <>

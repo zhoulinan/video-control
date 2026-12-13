@@ -6,6 +6,9 @@
 - GET /api/overview       概览四卡（platform + range，与 trend/contents 同窗口口径）
 - GET /api/trend          播放量趋势（platform + range=7/30/90）
 - GET /api/contents       内容明细（platform + range + sort）
+- GET /api/briefs       存量稿件列表（时间倒序）
+- POST /api/briefs       生成口播稿（选题卡：topic + platform + style）
+- PUT /api/briefs/{id}   稿面编辑
 
 数据全部来自 db.py 的确定性 mock 播种；采集适配器在 src/collectors/ 仅占位。
 """
@@ -16,8 +19,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api import db
+from src.api.briefs import router as briefs_router
 
 app = FastAPI(title="video-control dashboard", version="0.1.0")
+
+app.include_router(briefs_router)
 
 app.add_middleware(
     CORSMiddleware,

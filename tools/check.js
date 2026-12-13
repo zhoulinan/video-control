@@ -6,6 +6,7 @@
  *  3. Edge 无头对四个状态截图（默认/平台切换/排序/空态）并存 docs/reviews/V-001-shot-*.png
  *  4. DOM 核验各状态关键标记（Tab 切换、排序箭头、空态文案、无表格行）
  *  5. Pillow 合成同状态并排图（左：参照区块描述，右：当前截图）→ V-001-side-*.png
+ * V-003 追加：工作台页（/workshop）状态截图与 DOM 核验。
  * 退出码非 0 表示有失败项。
  */
 
@@ -257,6 +258,23 @@ const STATES = [
       if ((dom.match(/<tbody>/g) ?? []).length > 0) fail('空态不应渲染 tbody 表格')
     },
   },
+  {
+    name: 'workshop',
+    url: `${WEB}/workshop`,
+    shot: 'V-003-shot-workshop.png',
+    side: 'V-003-side-workshop.png',
+    refTitle: 'V-003 · 内容工作台',
+    refPoints:
+      '导航含「内容工作台」入口|选题卡三字段：选题标题/平台/风格|一键生成按钮（生成中态禁用防重）|稿面编辑器：textarea + 保存/复制|存量稿件区块：时间倒序、查看/复制|缺密钥/引擎不可用态：明确文案不白屏',
+    caption: 'V-003 并排对照 · 工作台页（/workshop）',
+    checkDom: (dom) => {
+      if (!dom.includes('内容工作台')) fail('工作台页 DOM 缺少导航「内容工作台」')
+      if (!dom.includes('选题标题')) fail('工作台页 DOM 缺少选题卡字段「选题标题」')
+      if (!dom.includes('一键生成')) fail('工作台页 DOM 缺少「一键生成」按钮')
+      if (!dom.includes('存量稿件')) fail('工作台页 DOM 缺少存量稿件区块')
+      if (!dom.includes('暂无存量稿')) fail('工作台页 DOM 缺少空态文案')
+    },
+  },
 ]
 
 // ---------------------------------------------------------------- 主流程
@@ -264,7 +282,8 @@ const STATES = [
 async function main() {
   mkdirSync(REVIEW_DIR, { recursive: true })
   const stale = ['V-001-shot-default.png', 'V-001-shot-platform.png', 'V-001-shot-sort.png', 'V-001-shot-empty.png',
-    'V-001-side-default.png', 'V-001-side-platform.png', 'V-001-side-sort.png', 'V-001-side-empty.png']
+    'V-001-side-default.png', 'V-001-side-platform.png', 'V-001-side-sort.png', 'V-001-side-empty.png',
+    'V-003-shot-workshop.png', 'V-003-side-workshop.png']
   for (const f of stale) rmSync(resolve(REVIEW_DIR, f), { force: true })
 
   console.log('[1/5] 启动后端 uvicorn:8901')
