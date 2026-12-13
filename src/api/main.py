@@ -1,0 +1,68 @@
+"""FastAPI 入口：V-001 数据看板切片后端。
+
+路由：
+- GET /api/health          健康检查
+- GET /api/platforms      平台列表
+- GET /api/overview       概览四卡（platform 参数）
+- GET /api/trend          播放量趋势（platform + range=7/30/90）
+- GET /api/contents       内容明细（platform + range + sort）
+
+数据全部来自 db.py 的确定性 mock 播种；采集适配器在 src/collectors/ 仅占位。
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+from src.api import db
+
+app = FastAPI(title="video-control dashboard", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/platforms")
+def platforms() -> dict[str, list[dict[str, str]]]:
+    return {"platforms": db.list_platforms()}
+
+
+@app.get("/api/overview")
+def overview(platform: str = Query(..., description="douyin | channels | xiaohongshu")) -> dict:
+    try:
+        return db.fetch_overview(platform)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/trend")
+def trend(
+    platform: str = Query(...),
+    range: int = Query(7, description="7 | 30 | 90"),
+) -> dict:
+    try:
+        return db.fetch_trend(platform, range)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/contents")
+def contents(
+    platform: str = Query(...),
+    range: int = Query(7),
+    sort: str = Query("plays", description="plays | plays_asc"),
+) -> dict:
+    try:
+        return db.fetch_contents(platform, range, sort)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
