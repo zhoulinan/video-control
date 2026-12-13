@@ -38,6 +38,8 @@ SPOKEN_MAX_CHARS = 120
 CTA_KEYWORDS = ("关注", "点赞", "评论", "收藏", "转发", "下单", "来评论区", "记得关注")
 # 小于该值的数字视为计数/序号（步数、段数等），不做来源校验
 SMALL_NUMBER_THRESHOLD = 100
+# 口径不过时的定向修复重试上限（生成层质量兜底）
+MAX_GEN_ATTEMPTS = 5
 
 _SENTENCE_SPLIT_RE = re.compile(r"[。！？；!?;]+")
 # 字数统计口径：去除空白与标点后计数（汉字/字母/数字）
@@ -190,13 +192,14 @@ def reference_numbers(platform: str, topic: str = "", style: str = "") -> set[fl
 
 def build_system_prompt(platform_label: str) -> str:
     return (
-        "你是短视频口播稿撰写专家。只输出口播稿正文，不要解释、不要标题。\n"
-        "格式要求（硬约束）：\n"
-        f"- 首句为钩子，不超过 {HOOK_MAX_CHARS} 字；\n"
-        f"- 正文分段，每段不超过 {BODY_MAX_SENTENCES_PER_PARAGRAPH} 句；\n"
-        "- 最后一段必须包含结尾 CTA（关注/点赞/评论/收藏/转发/下单等）；\n"
-        f"- 总字数 {SPOKEN_MIN_CHARS}–{SPOKEN_MAX_CHARS} 字（≈30–60 秒口播）；\n"
-        "- 引用数据只能使用用户消息中给出的看板实时数据，禁止编造任何数字。\n"
+        "你是短视频口播稿撰写专家。只输出口播稿正文，不要解释、不要标题、不要分节符号。\n"
+        "【硬约束，缺一即不合格】\n"
+        f"- 首句为钩子，必须不超过 {HOOK_MAX_CHARS} 字（首句独立成行，不与正文混写）；\n"
+        f"- 正文分段，每段不超过 {BODY_MAX_SENTENCES_PER_PARAGRAPH} 句，段与段之间空一行；\n"
+        "- 最后一段必须包含结尾 CTA（关注/点赞/评论/收藏/转发/下单等），且该段不超 3 句；\n"
+        f"- 总字数必须落在 {SPOKEN_MIN_CHARS}–{SPOKEN_MAX_CHARS} 字（≈30–60 秒口播）：低于 {SPOKEN_MIN_CHARS} 或高于 {SPOKEN_MAX_CHARS} 均不合格，宁可贴近 {SPOKEN_MIN_CHARS} 也不要超 {SPOKEN_MAX_CHARS}；\n"
+        "- 全文数字只允许使用用户消息里给出的看板实时数据；禁止编造、不要写任何未给出的数字、不要写百分比/倍数等衍生数字；\n"
+        "- 语速紧凑、口语化，不要铺垫和解释，直入主题。\n"
         f"- 平台：{platform_label}。"
     )
 
@@ -212,7 +215,12 @@ def build_user_prompt(topic: str, platform_label: str, style: str, context: dict
         f"平台：{platform_label}\n"
         f"风格：{style or '未指定，按平台调性自定'}\n"
         f"看板实时数据（{context['label']}）：{stats}；近 90 天头部内容：{tops}\n"
-        "请基于以上真实数据撰写口播稿。"
+        "请基于以上真实数据撰写口播稿。\n"
+        "【允许引用的数字仅限】：" + "、".join(
+            [str(context["plays"]), str(context["likes"]), str(context["comments"]),
+             str(context["followers"])] + [str(p) for p in context["top_plays"]]
+        ) + "。\n"
+        "除此之外全文不得出现任何数字；如需提及数据，只能原样引用上述数字，不得改写、不得推导。"
     )
 
 
@@ -231,10 +239,12 @@ class ClaudeApiEngine:
         model = os.getenv(ENV_MODEL, "").strip() or "claude-sonnet-4"
         system = build_system_prompt(context["label"])
         user = build_user_prompt(topic, context["label"], style, context)
+        if context.get("remediation"):
+            user += "\n" + context["remediation"]
         payload = {
             "model": model,
             "max_tokens": 500,
-            "temperature": 0.8,
+            "temperature": 0.4 if context.get("remediation") else 0.8,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -294,12 +304,45 @@ def generate_brief(
     style: str = "",
     engine: BriefEngine | None = None,
 ) -> dict[str, Any]:
-    """生成口播稿：先取 V-001 实时上下文 → 引擎出稿 → 验收口径校验。"""
+    """生成口播稿：先取 V-001 实时上下文 → 引擎出稿 → 验收口径校验。
+
+    口径不过时按问题定向修复重试（最多 MAX_GEN_ATTEMPTS 次），仍不过抛 QualityError。
+    修复 prompt 强约束：字数区间、钩子长度、段句数、CTA、数字来源。
+    """
     engine = engine or get_engine()
     context = dashboard_context(platform)
-    content = engine.generate(topic, platform, style, context)
-    problems = validate_brief_quality(content)
-    problems += validate_no_fabricated_stats(content, reference_numbers(platform, topic, style))
-    if problems:
-        raise QualityError("；".join(problems))
-    return {"content": content, "engine": engine.name, "platform": platform}
+    allowed = reference_numbers(platform, topic, style)
+    last_problems: list[str] = []
+    for _attempt in range(1, MAX_GEN_ATTEMPTS + 1):
+        content = engine.generate(topic, platform, style, context)
+        problems = validate_brief_quality(content)
+        problems += validate_no_fabricated_stats(content, allowed)
+        if not problems:
+            return {"content": content, "engine": engine.name, "platform": platform}
+        last_problems = problems
+        context["remediation"] = build_remediation_prompt(problems)
+    raise QualityError("；".join(last_problems))
+
+
+def build_remediation_prompt(problems: list[str]) -> str:
+    """按验收问题生成定向修复 prompt：只针对未达标项收紧约束。"""
+    lines = [
+        "上一版未达标，请严格按以下要求重写（其余硬约束保持不变）：",
+        "未达标项：" + "；".join(problems),
+    ]
+    joined = "；".join(problems)
+    if "钩子" in joined:
+        lines.append(f"- 首句钩子必须不超过 {HOOK_MAX_CHARS} 字，独立成行。")
+    if "句" in joined:
+        lines.append(f"- 正文每段不超过 {BODY_MAX_SENTENCES_PER_PARAGRAPH} 句，段间空一行。")
+    if "CTA" in joined:
+        lines.append("- 最后一段必须包含结尾 CTA（关注/点赞/评论/收藏/转发/下单等）。")
+    if "口播稿" in joined or "字" in joined:
+        if "口播稿" in joined and "字" in joined and ("不足" in joined or "低于" in joined or "过短" in joined):
+            lines.append(f"- 上一版过短，必须补足到至少 {SPOKEN_MIN_CHARS} 字：增加具体场景、步骤、细节或互动引导，但不要堆砌。")
+        else:
+            lines.append(f"- 总字数严格控制在 {SPOKEN_MIN_CHARS}–{SPOKEN_MAX_CHARS} 字，宁可贴近 {SPOKEN_MIN_CHARS}。")
+    if "虚构" in joined or "看板" in joined:
+        lines.append("- 全文数字只允许引用看板实时数据，禁止编造任何数字。")
+    lines.append("- 只输出正文，不要解释。")
+    return "\n".join(lines)
