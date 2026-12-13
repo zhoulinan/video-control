@@ -1,0 +1,45 @@
+export type PlatformId = 'douyin' | 'channels' | 'xiaohongshu'
+export type Range = 7 | 30 | 90
+export type SortKey = 'plays'
+export type SortDir = 'desc' | 'asc'
+
+export interface PlatformInfo {
+  id: PlatformId
+  label: string
+}
+
+export interface Overview {
+  platform: PlatformId
+  label: string
+  plays: number
+  likes: number
+  comments: number
+  followers: number
+}
+
+export interface TrendPoint {
+  date: string
+  plays: number
+}
+
+export interface Trend {
+  platform: PlatformId
+  range: number
+  points: TrendPoint[]
+  total: number
+}
+
+export interface ContentItem {
+  title: string
+  published_at: string
+  plays: number
+  likes: number
+  comments: number
+}
+
+export interface Contents {
+  platform: PlatformId
+  range: number
+  sort: string
+  items: ContentItem[]
+}
