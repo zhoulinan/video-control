@@ -200,18 +200,25 @@ def date_window(rng: int) -> tuple[date, date]:
     return today - timedelta(days=rng - 1), today
 
 
-def fetch_overview(platform: str) -> dict[str, Any]:
+def fetch_overview(platform: str, rng: int) -> dict[str, Any]:
+    """概览四卡：与 trend/contents 同 range 时间窗口口径（date_window），
+    确保概览卡与趋势图/明细表同屏数据一致。
+    followers 为账号级累计值，不随时间窗口变化。"""
     _validate_platform(platform)
+    _validate_range(rng)
     conn = get_conn()
+    start, end = date_window(rng)
     row = conn.execute(
         "SELECT COALESCE(SUM(plays),0) AS plays, COALESCE(SUM(likes),0) AS likes, "
-        "COALESCE(SUM(comments),0) AS comments FROM contents WHERE platform=?",
-        (platform,),
+        "COALESCE(SUM(comments),0) AS comments FROM contents "
+        "WHERE platform=? AND published_at BETWEEN ? AND ?",
+        (platform, start.isoformat(), end.isoformat()),
     ).fetchone()
     followers = int(_PLATFORM_BASE[platform]["followers"])
     return {
         "platform": platform,
         "label": PLATFORM_LABELS[platform],
+        "range": rng,
         "plays": int(row["plays"]),
         "likes": int(row["likes"]),
         "comments": int(row["comments"]),

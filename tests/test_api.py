@@ -77,8 +77,30 @@ def test_invalid_platform_rejected():
 
 
 def test_invalid_range_rejected():
-    res = client.get("/api/trend?platform=douyin&range=15")
-    assert res.status_code == 400
+    """range 非法值：trend 与 overview 均返回 400。"""
+    for path in ("/api/trend", "/api/overview"):
+        res = client.get(f"{path}?platform=douyin&range=15")
+        assert res.status_code == 400
+
+
+def test_overview_matches_trend_window():
+    """阻断 2 回归：overview 与 trend/contents 同 range 窗口口径，数值一致。"""
+    for rng in (7, 30, 90):
+        ov = client.get(f"/api/overview?platform=douyin&range={rng}").json()
+        tr = client.get(f"/api/trend?platform=douyin&range={rng}").json()
+        co = client.get(f"/api/contents?platform=douyin&range={rng}").json()
+        assert ov["range"] == rng
+        assert ov["plays"] == tr["total"] == sum(i["plays"] for i in co["items"])
+
+
+def test_overview_range_changes_window():
+    """overview 随 range 变化（窗口求和而非全表）：7 < 30 < 90。"""
+    plays = [
+        client.get(f"/api/overview?platform=douyin&range={rng}").json()["plays"]
+        for rng in (7, 30, 90)
+    ]
+    assert plays == sorted(plays)
+    assert plays[0] < plays[-1]
 
 
 def test_xiaohongshu_is_empty():

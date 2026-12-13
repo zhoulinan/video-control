@@ -27,14 +27,16 @@ export function fetchPlatforms(signal?: AbortSignal): Promise<{ platforms: Platf
   return getJSON('/api/platforms', signal)
 }
 
-export function fetchOverview(platform: string, signal?: AbortSignal): Promise<Overview> {
-  return getJSON(`/api/overview?platform=${encodeURIComponent(platform)}`, signal)
+export function fetchOverview(platform: string, range: number, signal?: AbortSignal): Promise<Overview> {
+  // 与 trend/contents 同 range 时间窗口口径（后端 date_window 过滤）
+  return getJSON(`/api/overview?platform=${encodeURIComponent(platform)}&range=${range}`, signal)
 }
 
 export function fetchTrend(platform: string, range: number, signal?: AbortSignal): Promise<Trend> {
   return getJSON(`/api/trend?platform=${encodeURIComponent(platform)}&range=${range}`, signal)
 }
 
-export function fetchContents(platform: string, range: number, signal?: AbortSignal): Promise<Contents> {
-  return getJSON(`/api/contents?platform=${encodeURIComponent(platform)}&range=${range}&sort=plays`, signal)
+export function fetchContents(platform: string, range: number, sort: string, signal?: AbortSignal): Promise<Contents> {
+  // sort 透传后端（plays | plays_asc），后端 ORDER BY 分支均可达
+  return getJSON(`/api/contents?platform=${encodeURIComponent(platform)}&range=${range}&sort=${encodeURIComponent(sort)}`, signal)
 }

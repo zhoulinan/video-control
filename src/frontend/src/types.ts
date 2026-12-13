@@ -11,6 +11,7 @@ export interface PlatformInfo {
 export interface Overview {
   platform: PlatformId
   label: string
+  range: number
   plays: number
   likes: number
   comments: number

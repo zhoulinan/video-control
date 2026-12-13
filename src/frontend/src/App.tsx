@@ -65,15 +65,16 @@ export function App() {
     return () => ctrl.abort()
   }, [])
 
-  // 主数据：平台 + 时间范围变化时加载（排序为纯前端行为，不发请求）
+  // 主数据：平台 + 时间范围 + 排序变化时加载（sort 透传后端；前端纯函数排序保持一致结果）
   useEffect(() => {
     const ctrl = new AbortController()
     setState('loading')
     setError('')
+    const sort = url.sortDir === 'asc' ? 'plays_asc' : 'plays'
     Promise.all([
-      fetchOverview(url.platform, ctrl.signal),
+      fetchOverview(url.platform, url.range, ctrl.signal),
       fetchTrend(url.platform, url.range, ctrl.signal),
-      fetchContents(url.platform, url.range, ctrl.signal),
+      fetchContents(url.platform, url.range, sort, ctrl.signal),
     ])
       .then(([ov, tr, co]) => {
         if (!mountedRef.current) return
@@ -89,7 +90,7 @@ export function App() {
         setState('error')
       })
     return () => ctrl.abort()
-  }, [url.platform, url.range, retryKey])
+  }, [url.platform, url.range, url.sortDir, retryKey])
 
   // 浏览器前进/后退同步
   useEffect(() => {

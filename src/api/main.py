@@ -3,7 +3,7 @@
 路由：
 - GET /api/health          健康检查
 - GET /api/platforms      平台列表
-- GET /api/overview       概览四卡（platform 参数）
+- GET /api/overview       概览四卡（platform + range，与 trend/contents 同窗口口径）
 - GET /api/trend          播放量趋势（platform + range=7/30/90）
 - GET /api/contents       内容明细（platform + range + sort）
 
@@ -38,9 +38,12 @@ def platforms() -> dict[str, list[dict[str, str]]]:
 
 
 @app.get("/api/overview")
-def overview(platform: str = Query(..., description="douyin | channels | xiaohongshu")) -> dict:
+def overview(
+    platform: str = Query(..., description="douyin | channels | xiaohongshu"),
+    range: int = Query(7, description="7 | 30 | 90，与 trend/contents 同时间窗口"),
+) -> dict:
     try:
-        return db.fetch_overview(platform)
+        return db.fetch_overview(platform, range)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
