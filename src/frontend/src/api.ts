@@ -1,4 +1,4 @@
-import type { Brief, BriefsResponse, Contents, Overview, PlatformInfo, Trend } from './types'
+import type { Brief, BriefsResponse, Contents, OrchestratorNodesResponse, OrchestratorStats, Overview, PlatformInfo, Trend } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -71,4 +71,24 @@ export function createBrief(
 
 export function updateBrief(id: number, content: string, signal?: AbortSignal): Promise<Brief> {
   return requestJSON(`/api/briefs/${id}`, { method: 'PUT', body: { content }, signal })
+}
+
+// V-004 Agent 编排面板
+export function fetchOrchestratorNodes(signal?: AbortSignal): Promise<OrchestratorNodesResponse> {
+  return requestJSON('/api/orchestrator/nodes', { signal })
+}
+
+export function triggerOrchestratorNode(
+  payload: { node: string; topic?: string; platform?: string; style?: string },
+  signal?: AbortSignal,
+): Promise<Brief> {
+  return requestJSON('/api/orchestrator/trigger', { method: 'POST', body: payload, signal })
+}
+
+export function fetchOrchestratorStats(platform: string, range: number, signal?: AbortSignal): Promise<OrchestratorStats> {
+  // 与看板 overview 同 platform + range 窗口口径（后端 date_window 同源）
+  return requestJSON(
+    `/api/orchestrator/stats?platform=${encodeURIComponent(platform)}&range=${range}`,
+    { signal },
+  )
 }

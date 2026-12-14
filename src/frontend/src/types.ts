@@ -54,9 +54,42 @@ export interface Brief {
   engine: string
   content: string
   created_at: string
+  node: string
 }
 
 export interface BriefsResponse {
   items: Brief[]
   total: number
+}
+
+// V-004 Agent 编排面板
+export type NodeKind = 'real' | 'mock' | 'placeholder'
+
+export interface OrchestratorNode {
+  id: string
+  label: string
+  kind: NodeKind
+  badge: string
+  hint: string
+}
+
+export interface OrchestratorEdge {
+  from: string
+  to: string
+}
+
+export interface OrchestratorNodesResponse {
+  nodes: OrchestratorNode[]
+  edges: OrchestratorEdge[]
+}
+
+export interface OrchestratorStats {
+  platform: string
+  label: string
+  range: number
+  generated: number
+  window_start: string
+  window_end: string
+  mock_counted: boolean
+  note: string
 }

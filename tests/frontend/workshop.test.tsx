@@ -26,6 +26,7 @@ const BRIEF: Brief = {
   engine: 'claude-api',
   content: GOOD_BRIEF,
   created_at: '2026-12-13 21:00:00',
+  node: 'brief',
 }
 
 function jsonResponse(body: unknown, status = 200): Response {

@@ -7,6 +7,7 @@ import { PlatformTabs } from './components/PlatformTabs'
 import { TrendChart } from './components/TrendChart'
 import { getPathname, navigate } from './router'
 import type { Contents, Overview, PlatformInfo, Range, SortDir, Trend } from './types'
+import { Orchestrator } from './orchestrator/Orchestrator'
 import { Workshop } from './workshop/Workshop'
 
 type LoadState = 'loading' | 'ready' | 'error'
@@ -134,6 +135,13 @@ export function App() {
           >
             内容工作台
           </button>
+          <button
+            type="button"
+            className={route === '/orchestrator' ? 'nav__link nav__link--active' : 'nav__link'}
+            onClick={() => navigate('/orchestrator')}
+          >
+            Agent 编排
+          </button>
         </nav>
         {route === '/' && platforms.length > 0 && (
           <PlatformTabs
@@ -150,7 +158,9 @@ export function App() {
       </header>
 
       <main className="main">
-        {route === '/workshop' ? (
+        {route === '/orchestrator' ? (
+          <Orchestrator platforms={platforms} />
+        ) : route === '/workshop' ? (
           <Workshop platforms={platforms} />
         ) : state === 'error' ? (
           <ErrorBar message={error} onRetry={() => setRetryKey((k) => k + 1)} />

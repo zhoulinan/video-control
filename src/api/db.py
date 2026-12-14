@@ -102,6 +102,11 @@ CREATE INDEX IF NOT EXISTS idx_briefs_created ON briefs(created_at);
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(_SCHEMA)
+    # V-004 迁移：briefs 表加 node 列（按节点类型区分留痕，加列而非另起平行表；
+    # 存量 V-003 行默认 'brief'，语义与 V-003 一致——V-003 只有文案一个真实节点）。
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(briefs)")}
+    if "node" not in cols:
+        conn.execute("ALTER TABLE briefs ADD COLUMN node TEXT NOT NULL DEFAULT 'brief'")
     conn.commit()
 
 
@@ -307,16 +312,25 @@ def _row_to_brief(row: sqlite3.Row) -> dict[str, Any]:
         "engine": row["engine"],
         "content": row["content"],
         "created_at": row["created_at"],
+        "node": row["node"],
     }
 
 
-def insert_brief(topic: str, platform: str, style: str, engine: str, content: str) -> dict[str, Any]:
-    """生成留痕：选题/平台/风格/引擎/内容/时间入库。"""
+def insert_brief(
+    topic: str,
+    platform: str,
+    style: str,
+    engine: str,
+    content: str,
+    node: str = "brief",
+) -> dict[str, Any]:
+    """生成留痕：选题/平台/风格/引擎/内容/时间入库（V-004 起按节点类型区分，
+    默认 'brief' 兼容 V-003 存量行；不另起平行表）。"""
     conn = get_conn()
     cur = conn.execute(
-        "INSERT INTO briefs (topic, platform, style, engine, content, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (topic, platform, style, engine, content, _now()),
+        "INSERT INTO briefs (topic, platform, style, engine, content, created_at, node) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (topic, platform, style, engine, content, _now(), node),
     )
     conn.commit()
     brief = get_brief(cur.lastrowid)
