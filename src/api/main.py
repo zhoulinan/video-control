@@ -20,10 +20,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api import db
 from src.api.briefs import router as briefs_router
+from src.api.orchestrator import router as orchestrator_router
 
 app = FastAPI(title="video-control dashboard", version="0.1.0")
 
 app.include_router(briefs_router)
+app.include_router(orchestrator_router)
 
 app.add_middleware(
     CORSMiddleware,

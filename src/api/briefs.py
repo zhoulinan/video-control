@@ -25,6 +25,29 @@ class BriefUpdate(BaseModel):
     content: str = Field(min_length=1, description="编辑后的稿面")
 
 
+def generate_and_store(topic: str, platform: str, style: str) -> dict[str, Any]:
+    """生成 + 留痕主流程（V-003 /api/briefs 与 V-004 编排面板真实节点共用，
+    保证两条入口的参数校验/引擎调用/错误映射完全一致）。"""
+    topic = topic.strip()
+    if platform not in db.PLATFORMS:
+        raise HTTPException(status_code=400, detail=f"未知平台: {platform}")
+    if not topic:
+        raise HTTPException(status_code=400, detail="选题标题不能为空")
+    try:
+        result = writer.generate_brief(topic, platform, style.strip())
+    except writer.EngineUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (writer.EngineFailureError, writer.QualityError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return db.insert_brief(
+        topic=topic,
+        platform=platform,
+        style=style.strip(),
+        engine=result["engine"],
+        content=result["content"],
+    )
+
+
 @router.get("")
 def list_briefs() -> dict:
     items = db.list_briefs()
@@ -33,25 +56,7 @@ def list_briefs() -> dict:
 
 @router.post("", status_code=201)
 def create_brief(payload: BriefCreate) -> dict:
-    topic = payload.topic.strip()
-    platform = payload.platform
-    if platform not in db.PLATFORMS:
-        raise HTTPException(status_code=400, detail=f"未知平台: {platform}")
-    if not topic:
-        raise HTTPException(status_code=400, detail="选题标题不能为空")
-    try:
-        result = writer.generate_brief(topic, platform, payload.style.strip())
-    except writer.EngineUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except (writer.EngineFailureError, writer.QualityError) as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return db.insert_brief(
-        topic=topic,
-        platform=platform,
-        style=payload.style.strip(),
-        engine=result["engine"],
-        content=result["content"],
-    )
+    return generate_and_store(payload.topic, payload.platform, payload.style)
 
 
 @router.put("/{brief_id}")

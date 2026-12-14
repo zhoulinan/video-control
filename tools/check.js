@@ -22,6 +22,8 @@ const WEB = 'http://127.0.0.1:8902'
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const SHOT_W = 1440
 const SHOT_H = 900
+// V-004 证据图（每次重跑重生成，避免陈旧截图冒充通过）
+const STALE_V004 = ['V-004-shot-orchestrator.png', 'V-004-side-orchestrator.png']
 // Windows 上 npm 是 npm.cmd，spawn/execFileSync 不带 shell 时必须显式指定
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
@@ -275,6 +277,33 @@ const STATES = [
       if (!dom.includes('暂无存量稿')) fail('工作台页 DOM 缺少空态文案')
     },
   },
+  {
+    name: 'orchestrator',
+    url: `${WEB}/orchestrator`,
+    shot: 'V-004-shot-orchestrator.png',
+    side: 'V-004-side-orchestrator.png',
+    refTitle: 'V-004 · Agent 编排面板',
+    refPoints:
+      '导航含「Agent 编排」入口|五角色节点图：文案=实心，其余=空心+角标（数据 mock，V-002 延期/P2 边界/能力未定义）|手动触发：点击文案节点展开「触发文案 Agent」表单|mock/占位节点点击弹明确态不白屏|真实能力统计：同看板窗口口径，mock 不计入',
+    caption: 'V-004 并排对照 · 编排面板页（/orchestrator）',
+    checkDom: (dom) => {
+      if (!dom.includes('Agent 编排')) fail('编排面板 DOM 缺少导航「Agent 编排」')
+      if (!dom.includes('Agent 编排面板')) fail('编排面板 DOM 缺少标题「Agent 编排面板」')
+      for (const label of ['选题 Agent', '文案 Agent', '口播 Agent', '数据分析 Agent', '引流 Agent']) {
+        if (!dom.includes(label)) fail(`编排面板 DOM 缺少节点「${label}」`)
+      }
+      // L1 机器可检：实心/空心视觉区分（1 实心 + 4 空心）
+      const solids = (dom.match(/node--solid/g) ?? []).length
+      const hollows = (dom.match(/node--hollow/g) ?? []).length
+      if (solids !== 1) fail(`编排面板实心节点数异常：${solids}（应为 1，仅文案 Agent）`)
+      if (hollows !== 4) fail(`编排面板空心节点数异常：${hollows}（应为 4，mock/占位）`)
+      // mock 边界角标文案存在（防稀释）
+      if (!dom.includes('数据 mock，V-002 延期')) fail('编排面板 DOM 缺少 mock 角标「数据 mock，V-002 延期」')
+      if (!dom.includes('P2 边界')) fail('编排面板 DOM 缺少占位角标「P2 边界」')
+      if (!dom.includes('能力未定义')) fail('编排面板 DOM 缺少占位角标「能力未定义」')
+      if (!dom.includes('真实能力统计')) fail('编排面板 DOM 缺少真实能力统计区块')
+    },
+  },
 ]
 
 // ---------------------------------------------------------------- 主流程
@@ -283,7 +312,8 @@ async function main() {
   mkdirSync(REVIEW_DIR, { recursive: true })
   const stale = ['V-001-shot-default.png', 'V-001-shot-platform.png', 'V-001-shot-sort.png', 'V-001-shot-empty.png',
     'V-001-side-default.png', 'V-001-side-platform.png', 'V-001-side-sort.png', 'V-001-side-empty.png',
-    'V-003-shot-workshop.png', 'V-003-side-workshop.png']
+    'V-003-shot-workshop.png', 'V-003-side-workshop.png',
+    ...STALE_V004]
   for (const f of stale) rmSync(resolve(REVIEW_DIR, f), { force: true })
 
   console.log('[1/5] 启动后端 uvicorn:8901')
@@ -321,6 +351,49 @@ async function main() {
     else fail(`平台 ${p} 数据接口不可达（overview=${okOverview}, trend=${okTrend}, contents=${okContents}）`)
   }
 
+  // V-004 编排面板接口契约：mock/占位触发 400 + 明确文案；统计可达；真实节点接生成管线
+  const postJSON = async (url, body) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    let detail = ''
+    try {
+      const body = await res.json()
+      detail = String(body?.detail ?? '')
+    } catch {
+      // 非 JSON 错误体
+    }
+    return { status: res.status, detail }
+  }
+  const topicRes = await postJSON(`${API}/api/orchestrator/trigger`, { node: 'topic' })
+  if (topicRes.status !== 400) fail(`mock 节点（选题）触发应返回 400，实际 ${topicRes.status}`)
+  else if (!/mock|V-002/.test(topicRes.detail)) fail(`mock 节点触发文案不明确：${topicRes.detail}`)
+  else note('mock 节点（选题）触发返回 400 + 明确文案')
+  for (const node of ['spoken', 'analytics', 'traffic']) {
+    const res = await postJSON(`${API}/api/orchestrator/trigger`, { node })
+    if (res.status !== 400) fail(`占位节点（${node}）触发应返回 400，实际 ${res.status}`)
+    else if (!/占位|未定义|P2/.test(res.detail)) fail(`占位节点（${node}）触发文案不明确：${res.detail}`)
+  }
+  note('占位节点（口播/数据分析/引流）触发均返回 400 + 明确文案')
+  const statsOk = await httpOk(`${API}/api/orchestrator/stats?platform=douyin&range=7`)
+  if (statsOk) note('编排统计接口可达（与看板同窗口口径）')
+  else fail('编排统计接口不可达')
+  const nodesOk = await httpOk(`${API}/api/orchestrator/nodes`)
+  if (nodesOk) note('编排节点定义接口可达（五角色单一事实源）')
+  else fail('编排节点定义接口不可达')
+  // 真实节点（文案）：无密钥 → 503 明确提示；已注入密钥 → 201 真实生成（两种均算链路接通）
+  const briefRes = await postJSON(`${API}/api/orchestrator/trigger`, { node: 'brief', topic: 'L3 探活选题', platform: 'douyin', style: '干货' })
+  if (briefRes.status === 503) {
+    if (!/MAAS_API_KEY|密钥|暂不可用/.test(briefRes.detail)) fail(`真实节点缺密钥态文案不明确：${briefRes.detail}`)
+    else note('真实节点（文案）链路接通：缺密钥态返回 503 明确提示（密钥注入后走真实生成）')
+  } else if (briefRes.status === 201) {
+    note('真实节点（文案）链路接通：已真实生成并留痕（briefs 表 node=brief）')
+  } else {
+    fail(`真实节点（文案）触发异常状态：${briefRes.status} ${briefRes.detail}`)
+  }
+
   console.log('[5/5] 状态截图 + DOM 核验 + 并排合成')
   for (const st of STATES) {
     const shotFile = resolve(REVIEW_DIR, st.shot)
@@ -344,7 +417,7 @@ async function main() {
     for (const f of failures) console.log(`  - ${f}`)
     process.exit(1)
   }
-  console.log('\n全部检查通过：服务启动、主页可达、三 Tab 可切换、四状态截图与并排图齐全、DOM 核验通过、控制台零 Error。')
+  console.log('\n全部检查通过：服务启动、主页可达、三 Tab 可切换、四状态截图与并排图齐全、DOM 核验通过、V-004 编排接口契约（mock/占位 400、真实节点接生成管线、统计同窗口）核验通过、控制台零 Error。')
 }
 
 process.on('exit', stopAll)

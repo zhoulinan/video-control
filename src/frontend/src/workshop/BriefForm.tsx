@@ -11,10 +11,12 @@ interface Props {
   platforms: PlatformInfo[]
   busy: boolean
   onSubmit: (payload: BriefPayload) => void
+  /** 提交按钮文案（V-004 编排面板用「触发文案 Agent」，默认「一键生成」）。 */
+  submitLabel?: string
 }
 
 /** 选题卡表单：选题标题 + 平台 + 风格 三字段 → 一键生成。 */
-export function BriefForm({ platforms, busy, onSubmit }: Props) {
+export function BriefForm({ platforms, busy, onSubmit, submitLabel = '一键生成' }: Props) {
   const [topic, setTopic] = useState('')
   const [platform, setPlatform] = useState<PlatformId>('douyin')
   const [style, setStyle] = useState('')
@@ -69,7 +71,7 @@ export function BriefForm({ platforms, busy, onSubmit }: Props) {
         </label>
       </div>
       <button type="submit" className="btn btn--primary" disabled={busy || !topic.trim()}>
-        {busy ? '生成中…' : '一键生成'}
+        {busy ? '生成中…' : submitLabel}
       </button>
     </form>
   )
