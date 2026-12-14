@@ -32,6 +32,11 @@ export function TrendChart({ trend, range, loading, onRangeChange }: Props) {
           .join(' ')
       : ''
 
+  const areaPath =
+    points.length > 1
+      ? `${path} L${(W - PAD).toFixed(1)},${(H - PAD).toFixed(1)} L${PAD.toFixed(1)},${(H - PAD).toFixed(1)} Z`
+      : ''
+
   return (
     <section className="panel chart" aria-label="播放量趋势">
       <header className="panel__head">
@@ -57,6 +62,12 @@ export function TrendChart({ trend, range, loading, onRangeChange }: Props) {
         <div className="chart__empty">该平台暂无趋势数据</div>
       ) : (
         <svg className="chart__svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="播放量趋势折线图">
+          <defs>
+            <linearGradient id="vc-area-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#4F8CFF" stopOpacity={0.25} />
+              <stop offset="100%" stopColor="#4F8CFF" stopOpacity={0} />
+            </linearGradient>
+          </defs>
           <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={H - PAD} className="chart__axis" />
           <line x1={PAD} y1={PAD} x2={PAD} y2={H - PAD} className="chart__axis" />
           {maxPlays > 0 && (
@@ -64,6 +75,7 @@ export function TrendChart({ trend, range, loading, onRangeChange }: Props) {
               峰值 {Math.round(maxPlays / 1000)}k
             </text>
           )}
+          {areaPath && <path d={areaPath} className="chart__area" fill="url(#vc-area-fill)" />}
           {path && <path d={path} className="chart__line" />}
           {points.map((p, i) => {
             const x = PAD + (i * (W - PAD * 2)) / (points.length - 1)

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>V-005 样张 · Agent 编排面板（占位数据）</title>
+<!--
+  V-005 首阶段高保真样张 —— /orchestrator 页
+  说明：
+  - 自包含静态 HTML，无外部依赖，浏览器直接打开即可查看。
+  - 信息架构与现行 /orchestrator 页一一对应（功能零克声明的视觉等价物）：
+    顶栏 → Agent 编排面板（五角色节点链：真实=实心 / mock·占位=空心+角标）→ 真实能力统计条
+    → 触发文案 Agent（选题标题/平台/风格三字段表单）→ mock 态提示条 → 出稿结果编辑器。
+  - 文案与数值均为中性占位，不抄任何竞品文案/数据。
+  - 设计语言来源：docs/reviews/V-005-reference-teardown.md 令牌草案。
+-->
+<style>
+  :root {
+    --vc-bg: #0E1420;
+    --vc-surface: #151D2B;
+    --vc-card: #1A2333;
+    --vc-hover: #1B2537;
+    --vc-line: #263349;
+    --vc-ink: #E9EEF7;
+    --vc-ink-soft: #93A0B8;
+    --vc-ink-faint: #5D6B85;
+    --vc-accent: #4F8CFF;
+    --vc-accent-soft: rgba(79, 140, 255, 0.16);
+    --vc-ok: #34D399;
+    --vc-warn: #FB923C;
+    --vc-danger: #F87171;
+    --vc-fs-xs: 11px;
+    --vc-fs-sm: 13px;
+    --vc-fs-md: 14px;
+    --vc-fs-panel: 15px;
+    --vc-space-2: 8px;
+    --vc-space-3: 12px;
+    --vc-space-4: 16px;
+    --vc-space-5: 20px;
+    --vc-space-6: 24px;
+    --vc-radius-s: 8px;
+    --vc-radius-m: 14px;
+    --vc-shadow: rgba(0, 0, 0, 0.35) 0 2px 8px;
+    font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--vc-bg);
+    color: var(--vc-ink);
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+    font-size: var(--vc-fs-sm);
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    height: 56px;
+    display: flex; align-items: center; gap: var(--vc-space-5);
+    padding: 0 var(--vc-space-6);
+    background: var(--vc-surface);
+    border-bottom: 1px solid var(--vc-line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .brand__logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--vc-accent); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 13px;
+  }
+  .brand__name { font-weight: 600; font-size: var(--vc-fs-md); white-space: nowrap; }
+  .nav { display: flex; gap: 4px; }
+  .nav__link {
+    border: none; background: transparent; cursor: pointer;
+    padding: 8px 16px; border-radius: var(--vc-radius-s);
+    font-size: var(--vc-fs-md); color: var(--vc-ink-soft);
+  }
+  .nav__link:hover { background: var(--vc-accent-soft); color: var(--vc-ink); }
+  .nav__link--active { background: var(--vc-accent); color: #fff; font-weight: 600; }
+  .topbar__actions { margin-left: auto; display: flex; gap: var(--vc-space-2); flex-shrink: 0; }
+  .ph {
+    font-size: var(--vc-fs-xs); color: var(--vc-ink-faint);
+    border: 1px dashed var(--vc-line); border-radius: var(--vc-radius-s);
+    padding: 6px 10px; white-space: nowrap;
+  }
+
+  /* ---------- 主区 ---------- */
+  .main {
+    display: flex; flex-direction: column; gap: var(--vc-space-5);
+    padding: var(--vc-space-6);
+    width: 100%; max-width: 1440px; margin: 0 auto;
+  }
+
+  /* ---------- 面板通用（N5） ---------- */
+  .panel {
+    background: var(--vc-card); border: 1px solid var(--vc-line);
+    border-radius: var(--vc-radius-m); box-shadow: var(--vc-shadow);
+    padding: var(--vc-space-5);
+  }
+  .panel__head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--vc-space-4); margin-bottom: var(--vc-space-4);
+  }
+  .panel__head h2 { font-size: var(--vc-fs-panel); font-weight: 600; }
+  .panel__head h3 { font-size: var(--vc-fs-panel); font-weight: 600; }
+  .panel__hint { font-size: var(--vc-fs-xs); color: var(--vc-ink-faint); }
+
+  /* ---------- 节点图（N6 / 实心=真实 · 空心=mock·占位） ---------- */
+  .graph {
+    display: flex; flex-direction: column; gap: 18px;
+    padding: var(--vc-space-2) var(--vc-space-3);
+  }
+  .chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .branch { display: flex; align-items: flex-start; gap: 10px; margin-left: 190px; }
+  .side { display: flex; gap: 10px; flex-wrap: wrap; }
+  .edge { color: var(--vc-ink-faint); font-size: 18px; font-weight: 700; }
+
+  .node {
+    display: inline-flex; align-items: center; gap: 8px;
+    border-radius: 10px; padding: 10px 14px;
+    font-size: var(--vc-fs-md); cursor: pointer;
+    background: var(--vc-card);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    border: 2px solid transparent;
+  }
+  .node:hover { border-color: var(--vc-accent); }
+  .node--solid { border: 2px solid var(--vc-accent); box-shadow: var(--vc-shadow); }
+  .node--hollow { border: 2px dashed var(--vc-ink-soft); background: var(--vc-bg); }
+  .node--selected { outline: 3px solid var(--vc-accent-soft); outline-offset: 2px; }
+  .node__dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+  .node--solid .node__dot { background: var(--vc-accent); }
+  .node--hollow .node__dot { background: var(--vc-card); border: 2px solid var(--vc-ink-soft); }
+  .node__label { font-weight: 600; white-space: nowrap; }
+  .node__badge {
+    font-size: var(--vc-fs-xs); border-radius: 6px; padding: 2px 8px; white-space: nowrap;
+  }
+  .node__badge--solid { background: var(--vc-accent); color: #fff; }
+  .node__badge--hollow { border: 1px solid var(--vc-danger); color: var(--vc-danger); background: rgba(248, 113, 113, 0.08); }
+
+  /* ---------- 统计条 ---------- */
+  .stats {
+    margin-top: var(--vc-space-4);
+    font-size: var(--vc-fs-xs); color: var(--vc-ink-soft);
+    background: var(--vc-accent-soft); border-radius: var(--vc-radius-s);
+    padding: 8px 12px; line-height: 1.7;
+  }
+  .stats strong { color: var(--vc-accent); font-weight: 600; }
+
+  /* ---------- 表单 ---------- */
+  .form { display: flex; flex-direction: column; gap: 14px; }
+  .form__row { display: grid; grid-template-columns: 2fr 1fr 1.2fr; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field__label { font-size: var(--vc-fs-xs); color: var(--vc-ink-soft); font-weight: 500; letter-spacing: 0.03em; }
+  .input, .select {
+    border: 1px solid var(--vc-line); border-radius: var(--vc-radius-s);
+    padding: 8px 12px; font-size: var(--vc-fs-sm);
+    background: var(--vc-surface); color: var(--vc-ink);
+    font-family: inherit;
+  }
+  .input:focus, .select:focus { outline: 2px solid var(--vc-accent-soft); border-color: var(--vc-accent); }
+  .btn {
+    border: 1px solid var(--vc-line); background: var(--vc-surface);
+    color: var(--vc-ink); border-radius: var(--vc-radius-s);
+    padding: 8px 18px; font-size: var(--vc-fs-md); cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--vc-accent); color: var(--vc-accent); }
+  .btn--primary { background: var(--vc-accent); border-color: var(--vc-accent); color: #fff; font-weight: 600; }
+  .btn--primary:hover:not(:disabled) { background: #3a78e8; color: #fff; }
+  .form__actions { display: flex; gap: 10px; margin-top: 4px; }
+
+  /* ---------- mock 态提示条 ---------- */
+  .notice {
+    border: 1px solid var(--vc-danger); background: rgba(248, 113, 113, 0.08);
+    border-radius: var(--vc-radius-m); padding: 12px 16px;
+  }
+  .notice h3 { margin-bottom: 8px; font-size: var(--vc-fs-sm); color: var(--vc-danger); font-weight: 600; }
+  .notice__msg { margin-bottom: 6px; font-size: var(--vc-fs-sm); }
+  .notice__hint { font-size: var(--vc-fs-xs); color: var(--vc-ink-faint); }
+
+  /* ---------- 出稿结果编辑器 ---------- */
+  .editor__area {
+    width: 100%; min-height: 180px; border: 1px solid var(--vc-line);
+    border-radius: var(--vc-radius-s); padding: 12px;
+    font-size: var(--vc-fs-sm); line-height: 1.8; font-family: inherit;
+    color: var(--vc-ink); background: var(--vc-surface); resize: vertical;
+  }
+  .editor__area:focus { outline: 2px solid var(--vc-accent-soft); border-color: var(--vc-accent); }
+  .editor__meta { font-size: var(--vc-fs-xs); color: var(--vc-ink-faint); margin-top: 10px; }
+  .editor__actions { display: flex; gap: 10px; margin-top: 12px; }
+
+  /* ---------- 样张标识 ---------- */
+  .sample-note {
+    position: fixed; left: var(--vc-space-6); bottom: var(--vc-space-6); z-index: 20;
+    background: var(--vc-surface); border: 1px solid var(--vc-line);
+    color: var(--vc-ink-soft); border-radius: 999px;
+    padding: 6px 14px; font-size: var(--vc-fs-xs); box-shadow: var(--vc-shadow);
+  }
+  .sample-note b { color: var(--vc-accent); font-weight: 600; }
+
+  @media (max-width: 900px) {
+    .branch { margin-left: 0; }
+    .form__row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__logo">VC</span>
+      <span class="brand__name">短视频运营中控台</span>
+    </div>
+    <nav class="nav">
+      <button class="nav__link">数据看板</button>
+      <button class="nav__link">内容工作台</button>
+      <button class="nav__link nav__link--active">Agent 编排</button>
+    </nav>
+    <div class="topbar__actions">
+      <span class="ph">账号选择器（占位）</span>
+      <span class="ph">导出（占位）</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- Agent 编排面板：五角色节点链 -->
+    <section class="panel" aria-label="Agent 编排面板">
+      <header class="panel__head">
+        <h2>Agent 编排面板</h2>
+        <span class="panel__hint">链路可视 + 手动触发（不做自动 DAG）：实心=真实能力，空心+角标=mock/占位，点击节点查看状态</span>
+      </header>
+
+      <div class="graph" aria-label="五角色节点图">
+        <div class="chain">
+          <button class="node node--hollow" type="button">
+            <span class="node__dot"></span>
+            <span class="node__label">选题</span>
+            <span class="node__badge node__badge--hollow">mock</span>
+          </button>
+          <span class="edge" aria-hidden="true">→</span>
+          <button class="node node--solid node--selected" type="button">
+            <span class="node__dot"></span>
+            <span class="node__label">文案</span>
+            <span class="node__badge node__badge--solid">真实能力</span>
+          </button>
+          <span class="edge" aria-hidden="true">→</span>
+          <button class="node node--solid" type="button">
+            <span class="node__dot"></span>
+            <span class="node__label">口播</span>
+            <span class="node__badge node__badge--solid">真实能力</span>
+          </button>
+        </div>
+        <div class="branch">
+          <span class="edge" aria-hidden="true">↓</span>
+          <div class="side">
+            <button class="node node--hollow" type="button">
+              <span class="node__dot"></span>
+              <span class="node__label">数据分析</span>
+              <span class="node__badge node__badge--hollow">mock</span>
+            </button>
+            <button class="node node--hollow" type="button">
+              <span class="node__dot"></span>
+              <span class="node__label">引流</span>
+              <span class="node__badge node__badge--hollow">占位</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p class="stats">
+        真实能力统计（文案 Agent）：抖音 · 近 <strong class="num">7</strong> 天真实生成 <strong class="num">12</strong> 篇
+        （2026-12-08 ~ 2026-12-14，同看板窗口口径；mock/占位触发不计入）
+      </p>
+    </section>
+
+    <!-- 触发文案 Agent（真实生成） -->
+    <section class="panel" aria-label="触发文案 Agent">
+      <header class="panel__head">
+        <h3>触发文案 Agent（真实生成）</h3>
+        <span class="panel__hint">点击触发即调生成管线真实出稿并留痕（briefs 表 node=brief）</span>
+      </header>
+      <form class="form" aria-label="选题卡">
+        <div class="form__row">
+          <label class="field">
+            <span class="field__label">选题标题</span>
+            <input class="input" type="text" placeholder="例如：示例选题 · 演示用占位内容" maxlength="200">
+          </label>
+          <label class="field">
+            <span class="field__label">平台</span>
+            <select class="select" aria-label="平台">
+              <option>抖音</option>
+              <option>视频号</option>
+              <option>小红书</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">风格</span>
+            <input class="input" type="text" placeholder="种草 / 干货 / 剧情" maxlength="100">
+          </label>
+        </div>
+        <div class="form__actions">
+          <button class="btn btn--primary" type="submit">触发文案 Agent</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- mock 态提示（占位示例） -->
+    <section class="notice" role="status" aria-label="选题 状态">
+      <h3>选题：mock 态（不流转）</h3>
+      <p class="notice__msg">选题：选题 Agent 当前为 mock 数据态，触发接口返回明确边界文案。</p>
+      <p class="notice__hint">占位示例：mock/占位节点触发返回 400 + 明确文案，不静默忽略、不白屏。</p>
+    </section>
+
+    <!-- 出稿结果编辑器 -->
+    <section class="panel" aria-label="出稿结果">
+      <header class="panel__head">
+        <h3>出稿结果</h3>
+        <span class="panel__hint">真实生成链路留痕 · 保存/复制走真实管线（样张为占位文本）</span>
+      </header>
+      <textarea class="editor__area" readonly>示例出稿正文 · 占位文本：
+这里是文案 Agent 真实生成链路的占位演示文本，仅用于样张排版，标题/平台/风格为触发参数。</textarea>
+      <p class="editor__meta">node=brief · 平台=抖音 · 风格=干货 · 生成时间=2026-12-15 09:12</p>
+      <div class="editor__actions">
+        <button class="btn" type="button">保存</button>
+        <button class="btn" type="button">复制全文</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="sample-note"><b>V-005 视觉样张</b> · 文案与数据均为占位示例</div>
+
+  <script>
+    document.querySelectorAll('.nav .nav__link').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.parentElement.querySelectorAll('.nav__link').forEach((b) => b.classList.remove('nav__link--active'));
+        btn.classList.add('nav__link--active');
+      });
+    });
+    document.querySelectorAll('.graph .node').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.graph .node').forEach((n) => n.classList.remove('node--selected'));
+        btn.classList.add('node--selected');
+      });
+    });
+  </script>
+</body>
+</html>
