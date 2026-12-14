@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>V-005 样张 · 数据看板（占位数据）</title>
+<!--
+  V-005 首阶段高保真样张 —— / 看板页
+  说明：
+  - 自包含静态 HTML，无外部依赖，浏览器直接打开即可查看。
+  - 信息架构与现行 / 看板页一一对应（功能零克声明的视觉等价物）：
+    顶栏（品牌 + 三级导航 + 平台段控 + 占位）→ 4 概览卡 → 趋势面板（7/30/90 段控 + 折线面积图）→ 内容明细表（播放列排序）。
+  - 文案与数值均为中性占位，不抄任何竞品文案/数据。
+  - 设计语言来源：docs/reviews/V-005-reference-teardown.md 令牌草案。
+-->
+<style>
+  :root {
+    --vc-bg: #0E1420;
+    --vc-surface: #151D2B;
+    --vc-card: #1A2333;
+    --vc-hover: #1B2537;
+    --vc-line: #263349;
+    --vc-ink: #E9EEF7;
+    --vc-ink-soft: #93A0B8;
+    --vc-ink-faint: #5D6B85;
+    --vc-accent: #4F8CFF;
+    --vc-accent-soft: rgba(79, 140, 255, 0.16);
+    --vc-ok: #34D399;
+    --vc-warn: #FB923C;
+    --vc-danger: #F87171;
+    --vc-fs-xs: 11px;
+    --vc-fs-sm: 13px;
+    --vc-fs-md: 14px;
+    --vc-fs-panel: 15px;
+    --vc-fs-value: 24px;
+    --vc-space-1: 4px;
+    --vc-space-2: 8px;
+    --vc-space-3: 12px;
+    --vc-space-4: 16px;
+    --vc-space-5: 20px;
+    --vc-space-6: 24px;
+    --vc-space-7: 32px;
+    --vc-radius-s: 8px;
+    --vc-radius-m: 14px;
+    --vc-shadow: rgba(0, 0, 0, 0.35) 0 2px 8px;
+    font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--vc-bg);
+    color: var(--vc-ink);
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+    font-size: var(--vc-fs-sm);
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- 顶栏（N1/N2） ---------- */
+  .topbar {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: var(--vc-space-5);
+    padding: 0 var(--vc-space-6);
+    background: var(--vc-surface);
+    border-bottom: 1px solid var(--vc-line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .brand__logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--vc-accent); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 13px;
+  }
+  .brand__name { font-weight: 600; font-size: var(--vc-fs-md); white-space: nowrap; }
+  .nav { display: flex; gap: 4px; }
+  .nav__link {
+    border: none; background: transparent; cursor: pointer;
+    padding: 8px 16px; border-radius: var(--vc-radius-s);
+    font-size: var(--vc-fs-md); color: var(--vc-ink-soft);
+  }
+  .nav__link:hover { background: var(--vc-accent-soft); color: var(--vc-ink); }
+  .nav__link--active { background: var(--vc-accent); color: #fff; font-weight: 600; }
+  .seg {
+    display: inline-flex; gap: 2px;
+    background: var(--vc-card); border: 1px solid var(--vc-line);
+    border-radius: var(--vc-radius-s); padding: 3px;
+  }
+  .seg__btn {
+    border: none; background: transparent; cursor: pointer;
+    padding: 5px 14px; border-radius: 6px;
+    font-size: var(--vc-fs-sm); color: var(--vc-ink-soft);
+  }
+  .seg__btn--active { background: var(--vc-accent); color: #fff; font-weight: 600; }
+  .topbar__actions { margin-left: auto; display: flex; gap: var(--vc-space-2); flex-shrink: 0; }
+  .ph {
+    font-size: var(--vc-fs-xs); color: var(--vc-ink-faint);
+    border: 1px dashed var(--vc-line); border-radius: var(--vc-radius-s);
+    padding: 6px 10px; white-space: nowrap;
+  }
+
+  /* ---------- 主区 ---------- */
+  .main {
+    display: flex; flex-direction: column; gap: var(--vc-space-5);
+    padding: var(--vc-space-6);
+    width: 100%; max-width: 1440px; margin: 0 auto;
+  }
+
+  /* ---------- 概览卡（N3/C2/C3） ---------- */
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--vc-space-4); }
+  .card {
+    background: var(--vc-card); border: 1px solid var(--vc-line);
+    border-radius: var(--vc-radius-m); box-shadow: var(--vc-shadow);
+    padding: var(--vc-space-5);
+    display: flex; flex-direction: column; gap: var(--vc-space-2);
+  }
+  .card__label {
+    font-size: var(--vc-fs-xs); font-weight: 500; color: var(--vc-ink-soft);
+    letter-spacing: 0.04em;
+  }
+  .card__value { font-size: var(--vc-fs-value); font-weight: 700; line-height: 1.15; }
+  .card__delta { font-size: var(--vc-fs-xs); font-weight: 500; }
+  .card__delta--up { color: var(--vc-ok); }
+  .card__delta--down { color: var(--vc-danger); }
+
+  /* ---------- 面板（N5） ---------- */
+  .panel {
+    background: var(--vc-card); border: 1px solid var(--vc-line);
+    border-radius: var(--vc-radius-m); box-shadow: var(--vc-shadow);
+    padding: var(--vc-space-5);
+  }
+  .panel__head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--vc-space-4); margin-bottom: var(--vc-space-4);
+  }
+  .panel__head h2 { font-size: var(--vc-fs-panel); font-weight: 600; }
+  .panel__hint { font-size: var(--vc-fs-xs); color: var(--vc-ink-faint); }
+
+  .chart__svg { width: 100%; height: 260px; display: block; }
+
+  /* ---------- 明细表（D1–D4） ---------- */
+  .table__grid { width: 100%; border-collapse: collapse; }
+  .table__grid th, .table__grid td {
+    text-align: left; padding: 0 var(--vc-space-3);
+    border-bottom: 1px solid var(--vc-line); font-size: var(--vc-fs-sm);
+    height: 44px;
+  }
+  .table__grid th {
+    color: var(--vc-ink-soft); font-weight: 500;
+    letter-spacing: 0.04em; font-size: var(--vc-fs-xs);
+    white-space: nowrap; border-bottom: 1px solid var(--vc-line);
+  }
+  .table__grid tbody tr:hover { background: var(--vc-hover); }
+  .table__sortable { cursor: pointer; user-select: none; }
+  .table__sortable:hover { color: var(--vc-accent); }
+  .table__sortable .arrow { color: var(--vc-accent); font-size: var(--vc-fs-xs); }
+  .table__title { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table__date { color: var(--vc-ink-soft); white-space: nowrap; }
+  .table__num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table__count { font-size: var(--vc-fs-xs); color: var(--vc-ink-faint); }
+  .delta { font-size: var(--vc-fs-xs); }
+  .delta--up { color: var(--vc-ok); }
+  .delta--down { color: var(--vc-danger); }
+
+  /* ---------- 样张标识 ---------- */
+  .sample-note {
+    position: fixed; left: var(--vc-space-6); bottom: var(--vc-space-6);
+    z-index: 20;
+    background: var(--vc-surface); border: 1px solid var(--vc-line);
+    color: var(--vc-ink-soft); border-radius: 999px;
+    padding: 6px 14px; font-size: var(--vc-fs-xs);
+    box-shadow: var(--vc-shadow);
+  }
+  .sample-note b { color: var(--vc-accent); font-weight: 600; }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 1280px) {
+    .cards { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 1024px) {
+    .topbar { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
+    .topbar__actions { display: none; }
+    .main { padding: 14px 16px 24px; }
+    .table__title { max-width: 200px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__logo">VC</span>
+      <span class="brand__name">短视频运营中控台</span>
+    </div>
+    <nav class="nav">
+      <button class="nav__link nav__link--active">数据看板</button>
+      <button class="nav__link">内容工作台</button>
+      <button class="nav__link">Agent 编排</button>
+    </nav>
+    <div class="seg" role="group" aria-label="平台切换">
+      <button class="seg__btn seg__btn--active">抖音</button>
+      <button class="seg__btn">视频号</button>
+      <button class="seg__btn">小红书</button>
+    </div>
+    <div class="topbar__actions">
+      <span class="ph">账号选择器（占位）</span>
+      <span class="ph">导出（占位）</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- 概览卡行 -->
+    <section class="cards" aria-label="数据概览">
+      <div class="card">
+        <span class="card__label">播放量</span>
+        <span class="card__value num">521.7万</span>
+        <span class="card__delta card__delta--up">▲ 12.4% 环比</span>
+      </div>
+      <div class="card">
+        <span class="card__label">点赞</span>
+        <span class="card__value num">30.8万</span>
+        <span class="card__delta card__delta--up">▲ 8.1% 环比</span>
+      </div>
+      <div class="card">
+        <span class="card__label">评论</span>
+        <span class="card__value num">5,823</span>
+        <span class="card__delta card__delta--down">▼ 3.2% 环比</span>
+      </div>
+      <div class="card">
+        <span class="card__label">涨粉</span>
+        <span class="card__value num">12.8万</span>
+        <span class="card__delta card__delta--up">▲ 21.7% 环比</span>
+      </div>
+    </section>
+
+    <!-- 趋势面板 -->
+    <section class="panel" aria-label="播放量趋势">
+      <header class="panel__head">
+        <h2>播放量趋势</h2>
+        <div class="seg" role="group" aria-label="时间范围" id="rangeSeg">
+          <button class="seg__btn">7天</button>
+          <button class="seg__btn seg__btn--active">30天</button>
+          <button class="seg__btn">90天</button>
+        </div>
+      </header>
+      <svg class="chart__svg" viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="播放量趋势面积图（占位数据）">
+        <defs>
+          <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4F8CFF" stop-opacity="0.25"/>
+            <stop offset="100%" stop-color="#4F8CFF" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <line x1="36" y1="224" x2="684" y2="224" stroke="#263349" stroke-width="1"/>
+        <line x1="36" y1="36" x2="36" y2="224" stroke="#263349" stroke-width="1"/>
+        <!-- 占位折线（平滑视觉，样张线） -->
+        <path d="M36,180 L92,166 L148,174 L204,140 L260,152 L316,118 L372,128 L428,96 L484,108 L540,74 L596,84 L652,52 L684,60 L684,224 L36,224 Z" fill="url(#areaFill)"/>
+        <path d="M36,180 L92,166 L148,174 L204,140 L260,152 L316,118 L372,128 L428,96 L484,108 L540,74 L596,84 L652,52 L684,60" fill="none" stroke="#4F8CFF" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="652" cy="52" r="3.5" fill="#4F8CFF"/>
+        <circle cx="652" cy="52" r="6" fill="none" stroke="#4F8CFF" stroke-opacity="0.35" stroke-width="2"/>
+        <text x="652" y="40" fill="#93A0B8" font-size="11" text-anchor="middle">峰值 28.4万</text>
+        <text x="36" y="244" fill="#5D6B85" font-size="11">12-01</text>
+        <text x="684" y="244" fill="#5D6B85" font-size="11" text-anchor="end">12-30</text>
+        <text x="684" y="28" fill="#5D6B85" font-size="11" text-anchor="end">近 30 天 · 占位数据</text>
+      </svg>
+    </section>
+
+    <!-- 明细表 -->
+    <section class="panel" aria-label="内容明细">
+      <header class="panel__head">
+        <h2>内容明细</h2>
+        <span class="table__count">共 6 条</span>
+      </header>
+      <table class="table__grid">
+        <thead>
+          <tr>
+            <th>标题</th>
+            <th>发布时间</th>
+            <th class="table__sortable table__num">播放 <span class="arrow">▼</span></th>
+            <th class="table__num">点赞</th>
+            <th class="table__num">评论</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="table__title">示例视频标题 01 · 日常记录系列</td>
+            <td class="table__date">12-28</td>
+            <td class="table__num"><span class="delta delta--up">31.6万 ▲</span></td>
+            <td class="table__num">2.1万</td>
+            <td class="table__num">3,204</td>
+          </tr>
+          <tr>
+            <td class="table__title">示例视频标题 02 · 日常记录系列</td>
+            <td class="table__date">12-25</td>
+            <td class="table__num"><span class="delta delta--up">26.3万 ▲</span></td>
+            <td class="table__num">1.8万</td>
+            <td class="table__num">2,587</td>
+          </tr>
+          <tr>
+            <td class="table__title">示例视频标题 03 · 日常记录系列</td>
+            <td class="table__date">12-21</td>
+            <td class="table__num"><span class="delta delta--down">19.7万 ▼</span></td>
+            <td class="table__num">1.4万</td>
+            <td class="table__num">1,936</td>
+          </tr>
+          <tr>
+            <td class="table__title">示例视频标题 04 · 日常记录系列</td>
+            <td class="table__date">12-17</td>
+            <td class="table__num"><span class="delta delta--up">15.4万 ▲</span></td>
+            <td class="table__num">9,812</td>
+            <td class="table__num">1,204</td>
+          </tr>
+          <tr>
+            <td class="table__title">示例视频标题 05 · 日常记录系列</td>
+            <td class="table__date">12-12</td>
+            <td class="table__num"><span class="delta delta--up">11.9万 ▲</span></td>
+            <td class="table__num">7,653</td>
+            <td class="table__num">982</td>
+          </tr>
+          <tr>
+            <td class="table__title">示例视频标题 06 · 日常记录系列</td>
+            <td class="table__date">12-07</td>
+            <td class="table__num"><span class="delta delta--up">8.8万 ▲</span></td>
+            <td class="table__num">5,204</td>
+            <td class="table__num">742</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <div class="sample-note"><b>V-005 视觉样张</b> · 文案与数据均为占位示例</div>
+
+  <script>
+    // 样张交互演示（仅视觉演示，不含真实数据）
+    document.querySelectorAll('#rangeSeg .seg__btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.parentElement.querySelectorAll('.seg__btn').forEach((b) => b.classList.remove('seg__btn--active'));
+        btn.classList.add('seg__btn--active');
+      });
+    });
+    document.querySelectorAll('.nav .nav__link').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.parentElement.querySelectorAll('.nav__link').forEach((b) => b.classList.remove('nav__link--active'));
+        btn.classList.add('nav__link--active');
+      });
+    });
+  </script>
+</body>
+</html>
