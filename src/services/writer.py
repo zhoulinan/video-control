@@ -46,6 +46,12 @@ _SENTENCE_SPLIT_RE = re.compile(r"[。！？；!?;]+")
 _COUNT_STRIP_RE = re.compile(r"[\s，。！？；、,.!?;:\"“”‘’…·]+")
 _STAT_RE = re.compile(r"\d+(?:\.\d+)?万?")
 _WAN_RE = re.compile(r"万$")
+# 中文数字 token（含「点」小数与万/亿量级单位）；纯单位词（无数字）另行过滤
+_CN_NUM_RE = re.compile(r"[零〇一二两三四五六七八九十百千万亿点]+")
+_CN_DIGIT_MAP = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+                 "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_SMALL_UNIT_MAP = {"十": 10, "百": 100, "千": 1000}
+_CN_BIG_UNIT_MAP = {"万": 10_000, "亿": 100_000_000}
 
 
 class EngineError(Exception):
@@ -98,15 +104,94 @@ def count_chars(content: str) -> int:
 
 
 def extract_stat_numbers(text: str) -> list[str]:
-    """提取稿面中的数字 token（含「万」量级，如 32万）。"""
-    return [m for m in _STAT_RE.findall(text or "")]
+    """提取稿面中的数字 token：阿拉伯数字（含「万」量级，如 32万）
+    + 中文数字（万/亿量级，如「三十五万二千五百七十」）。
+    纯大单位词（无数字字符，如「3万」的「万」碎片、「千万」惯用语、
+    「破万」）不携带具体数值，不作为 token 返回；裸「十/百/千」按单位值
+    解析（与阿拉伯数字同口径）。"""
+    tokens = [m for m in _STAT_RE.findall(text or "")]
+    tokens.extend(
+        m for m in _CN_NUM_RE.findall(text or "")
+        if any(ch in _CN_DIGIT_MAP for ch in m) or m in _CN_SMALL_UNIT_MAP
+    )
+    return tokens
 
 
-def _stat_value(token: str) -> float:
-    """数字 token 转数值：32万 → 320000。"""
-    if _WAN_RE.search(token):
-        return float(token[:-1]) * 10_000
-    return float(token)
+def parse_chinese_number(token: str) -> float | None:
+    """中文数字 → 数值（万/亿量级，如「三十五万二千五百七十」→ 352570，
+    「三点五亿」→ 350000000）。结构无法判定（含口语歧义如「三万五」、
+    「点」后混入非数字单位等）返回 None，调用方按保守口径拦截。"""
+    token = (token or "").strip()
+    if not token or not any(ch in _CN_DIGIT_MAP for ch in token):
+        # 裸单位词：「十/百/千」按单位值解析（与阿拉伯数字同口径）；
+        # 「万/亿」单独出现无数值信息（如「破万」），无法判定
+        if token in _CN_SMALL_UNIT_MAP:
+            return float(_CN_SMALL_UNIT_MAP[token])
+        return None
+
+    def _parse_int(part: str) -> float:
+        """无量纲单位的整数段解析：三百五十一 → 351。"""
+        section = 0
+        current = 0
+        for ch in part:
+            if ch in _CN_DIGIT_MAP:
+                current = _CN_DIGIT_MAP[ch]
+            elif ch in _CN_SMALL_UNIT_MAP:
+                if current == 0:
+                    current = 1  # 「十」单独出现按 1 十
+                section += current * _CN_SMALL_UNIT_MAP[ch]
+                current = 0
+        return float(section + current)
+
+    if "点" in token:
+        # 小数写法：整数段.小数段[万/亿]（如「一点二万」→ 12000）
+        int_part, _, frac_part = token.partition("点")
+        frac_digits: list[str] = []
+        rest = frac_part
+        while rest and rest[0] in _CN_DIGIT_MAP:
+            frac_digits.append(rest[0])
+            rest = rest[1:]
+        if any(ch not in _CN_BIG_UNIT_MAP for ch in rest):
+            return None  # 「点」后混入无法判定的内容
+        multiplier = 1.0
+        for ch in rest:
+            multiplier *= _CN_BIG_UNIT_MAP[ch]
+        frac = float(f"0.{''.join(str(_CN_DIGIT_MAP[d]) for d in frac_digits)}") if frac_digits else 0.0
+        return (_parse_int(int_part) + frac) * multiplier
+
+    total = 0
+    section = 0
+    current = 0
+    for i, ch in enumerate(token):
+        if ch in _CN_DIGIT_MAP:
+            current = _CN_DIGIT_MAP[ch]
+        elif ch in _CN_SMALL_UNIT_MAP:
+            if current == 0:
+                current = 1
+            section += current * _CN_SMALL_UNIT_MAP[ch]
+            current = 0
+        else:  # 万 / 亿
+            # 万/亿后直接跟裸数字（如「三万五」）按口语歧义处理：无法判定
+            nxt = token[i + 1] if i + 1 < len(token) else ""
+            if nxt in _CN_DIGIT_MAP and (
+                i + 2 >= len(token) or token[i + 2] not in _CN_SMALL_UNIT_MAP
+            ):
+                return None
+            section = (section + current) * _CN_BIG_UNIT_MAP[ch]
+            total += section
+            section = 0
+            current = 0
+    return float(total + section + current)
+
+
+def _stat_value(token: str) -> float | None:
+    """数字 token 转数值：32万 → 320000；中文数字「三十五万」→ 350000；
+    无法判定 → None（调用方保守拦截）。"""
+    if token[:1].isdigit():
+        if _WAN_RE.search(token):
+            return float(token[:-1]) * 10_000
+        return float(token)
+    return parse_chinese_number(token)
 
 
 def validate_brief_quality(
@@ -145,11 +230,15 @@ def validate_brief_quality(
 
 
 def validate_no_fabricated_stats(content: str, allowed_numbers: set[float]) -> list[str]:
-    """数据来源校验：稿面中的大数字必须来自看板实时值或选题/风格文本，
-    防止生成层编造数据。小数字（计数/序号）放行。"""
+    """数据来源校验：稿面中的大数字（阿拉伯/中文写法）必须来自看板实时值
+    或选题/风格文本，防止生成层编造数据。小数字（计数/序号）放行；
+    中文数字无法判定时按保守口径拦截（宁可拦，不可放行）。"""
     problems: list[str] = []
     for token in extract_stat_numbers(content):
         value = _stat_value(token)
+        if value is None:
+            problems.append(f"数字「{token}」无法判定是否来自看板实时数据（保守拦截，疑似虚构）")
+            continue
         if value >= SMALL_NUMBER_THRESHOLD and value not in allowed_numbers:
             problems.append(f"数字「{token}」不在看板实时数据中（疑似虚构）")
     return problems
@@ -184,7 +273,7 @@ def reference_numbers(platform: str, topic: str = "", style: str = "") -> set[fl
         *context["top_plays"],
     }
     for text in (topic, style):
-        allowed.update(_stat_value(t) for t in extract_stat_numbers(text))
+        allowed.update(v for v in (_stat_value(t) for t in extract_stat_numbers(text)) if v is not None)
     return allowed
 
 

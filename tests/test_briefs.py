@@ -247,3 +247,151 @@ def test_validate_no_fabricated_stats():
     assert problems and "99万" in problems[0]
     # 小数字（计数/序号）放行
     assert writer.validate_no_fabricated_stats("三步走完前两步", allowed) == []
+
+
+# ---------------------------------------------------------------- 中文数字来源校验
+
+@pytest.mark.parametrize(
+    ("token", "expect"),
+    [
+        # 万/亿量级整数（验证报告抽验案例的规范中文写法：352570）
+        ("三十五万二千五百七十", 352_570),
+        ("一百零四万五千六百九十一", 1_045_691),
+        ("二十万", 200_000),
+        ("一亿", 100_000_000),
+        ("三点五亿", 350_000_000),
+        # 小数写法（「点」+ 万/亿量级）
+        ("一点二万", 12_000),
+        ("零点五", 0.5),
+        ("三点", 3),  # 「三点」按整数段处理（小数字，不触发来源校验）
+        # 计数/序号类小数字
+        ("十", 10),
+        ("十五", 15),
+        ("三", 3),
+        ("两", 2),
+    ],
+)
+def test_parse_chinese_number_valid(token, expect):
+    assert writer.parse_chinese_number(token) == expect
+
+
+def test_parse_chinese_number_report_literal():
+    """验证报告原样引用的引擎输出「三十五万两千五百七」按数学口径解析为
+    352507（非 352570；352570 的规范中文写法为「三十五万二千五百七十」）。"""
+    assert writer.parse_chinese_number("三十五万两千五百七") == 352_507
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "三万五",  # 口语歧义：35000 还是 30005，无法判定
+        "万一",    # 惯用语/歧义结构，无法判定为具体数值
+        "万",      # 纯单位词无具体数值
+        "千万",    # 纯单位词（惯用语），无具体数值
+        "三点二点五",  # 「点」后混入无法判定的内容
+    ],
+)
+def test_parse_chinese_number_undeterminable(token):
+    """无法判定的中文数字返回 None：调用方按保守口径拦截。"""
+    assert writer.parse_chinese_number(token) is None
+
+
+def test_extract_stat_numbers_includes_chinese():
+    """中文数字进入 token 提取；纯单位词（「3万」的「万」碎片、「千万」惯用语）不作为 token。"""
+    assert writer.extract_stat_numbers("播放 3万和三十五万") == ["3万", "三十五万"]
+    assert writer.extract_stat_numbers("点赞破千万") == []
+    assert writer.extract_stat_numbers("三步走完前两步") == ["三", "两"]
+
+
+def test_validate_no_fabricated_stats_chinese_valid():
+    """中文数字值在看板实时值中：放行（阿拉伯数字行为不变）。"""
+    allowed = {352_570, 12_000}
+    content = "近七天播放三十五万二千五百七十，点赞一点二万"
+    assert writer.validate_no_fabricated_stats(content, allowed) == []
+
+
+def test_validate_no_fabricated_stats_chinese_fabricated():
+    """虚构中文数字：拒（不在看板实时值中）。"""
+    allowed = {352_570}
+    problems = writer.validate_no_fabricated_stats("播放九十九万", allowed)
+    assert problems and "九十九万" in problems[0]
+    assert "不在看板实时数据中" in problems[0]
+
+
+def test_validate_no_fabricated_stats_chinese_undeterminable():
+    """无法判定的中文数字（口语歧义「三万五」）：保守拦截，不放行。"""
+    allowed = {352_570, 35_000}
+    problems = writer.validate_no_fabricated_stats("播放三万五", allowed)
+    assert problems and "三万五" in problems[0]
+    assert "无法判定" in problems[0]
+
+
+def _fixed_dashboard(monkeypatch, plays=352_570):
+    """固定看板上下文（中文数字校验端到端用，值对齐验证报告抽验案例）。"""
+    ctx = {
+        "platform": "douyin",
+        "label": "抖音",
+        "plays": plays,
+        "likes": 17_677,
+        "comments": 222,
+        "followers": 45_200,
+        "top_titles": ["头部一", "头部二", "头部三"],
+        "top_plays": [106_458, 91_075, 87_417],
+    }
+    monkeypatch.setattr(writer, "dashboard_context", lambda platform: ctx)
+    return ctx
+
+
+def test_post_chinese_stat_matches_dashboard_returns_201(fresh_db, fake_engine, monkeypatch):
+    """端到端：引擎把看板实时值写成中文数字（三十五万二千五百七十）→ 生成通过。"""
+    _fixed_dashboard(monkeypatch)
+    fake_engine.content = (
+        "刷到就是缘分！\n"
+        "近七天播放三十五万二千五百七十，评论区全在问同款。\n"
+        "第一步挑时间，第二步挑路线，第三步挑装备。\n"
+        "觉得有用就点赞收藏，关注我下期继续拆。"
+    )
+    res = client.post(
+        "/api/briefs",
+        json={"topic": "城市夜跑 vlog", "platform": "douyin"},
+    )
+    assert res.status_code == 201
+    assert "三十五万二千五百七十" in res.json()["content"]
+
+
+def test_post_chinese_fabricated_stat_returns_502(fresh_db, fake_engine, monkeypatch):
+    """端到端：虚构中文数字（九十九万）→ 502，不静默入库。"""
+    _fixed_dashboard(monkeypatch)
+    fake_engine.content = (
+        "刷到就是缘分！\n"
+        "近七天播放九十九万，点赞率翻倍，评论区全在问同款。\n"
+        "第一步挑时间，第二步挑路线，第三步挑装备。\n"
+        "觉得有用就点赞收藏，关注我下期继续拆。"
+    )
+    res = client.post(
+        "/api/briefs",
+        json={"topic": "城市夜跑 vlog", "platform": "douyin"},
+    )
+    assert res.status_code == 502
+    assert "九十九万" in res.json()["detail"]
+    assert "不在看板实时数据中" in res.json()["detail"]
+    assert db.list_briefs() == []
+
+
+def test_post_chinese_undeterminable_stat_returns_502(fresh_db, fake_engine, monkeypatch):
+    """端到端：无法判定的中文数字（三万五，口语歧义）→ 保守拦截 502。"""
+    _fixed_dashboard(monkeypatch)
+    fake_engine.content = (
+        "刷到就是缘分！\n"
+        "近七天播放三万五，评论区全在问同款。\n"
+        "第一步挑时间，第二步挑路线，第三步挑装备。\n"
+        "觉得有用就点赞收藏，关注我下期继续拆。"
+    )
+    res = client.post(
+        "/api/briefs",
+        json={"topic": "城市夜跑 vlog", "platform": "douyin"},
+    )
+    assert res.status_code == 502
+    assert "三万五" in res.json()["detail"]
+    assert "无法判定" in res.json()["detail"]
+    assert db.list_briefs() == []
